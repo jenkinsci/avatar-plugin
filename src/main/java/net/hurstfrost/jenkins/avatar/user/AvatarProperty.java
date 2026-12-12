@@ -3,10 +3,12 @@ package net.hurstfrost.jenkins.avatar.user;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
 import hudson.model.Action;
+import hudson.model.Descriptor.FormException;
 import hudson.model.Failure;
 import hudson.model.User;
 import hudson.model.UserProperty;
 import hudson.model.UserPropertyDescriptor;
+import hudson.model.userproperty.UserPropertyCategoryAction;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -58,12 +60,22 @@ public class AvatarProperty extends UserProperty implements Action {
      * Used to serve images as part of {@link AvatarResolver}.
      */
     public void doImage(StaplerRequest2 req, StaplerResponse2 rsp) {
+        if (user == null) {
+            LOGGER.log(Level.WARNING, "No user associated with avatar property");
+            return;
+        }
+
         if (avatarImage == null) {
             LOGGER.log(Level.WARNING, "No image set for user '" + user.getId() + "'");
             return;
         }
 
-        File file = new File(user.getUserFolder(), "avatar." + avatarImage.filenameSuffix);
+        File userFolder = user.getUserFolder();
+        if (userFolder == null) {
+            LOGGER.log(Level.WARNING, "Avatar folder for user '" + user.getId() + "' does not exist");
+            return;
+        }
+        File file = new File(userFolder, "avatar." + avatarImage.filenameSuffix);
         if (!file.exists()) {
             LOGGER.log(Level.WARNING, "Avatar image for user '" + user.getId() + "' does not exist");
             return;
@@ -80,7 +92,9 @@ public class AvatarProperty extends UserProperty implements Action {
 
     @Override
     public UserProperty reconfigure(StaplerRequest2 req, JSONObject form) {
-        req.bindJSON(this, form);
+        if (form != null) {
+            req.bindJSON(this, form);
+        }
 
         AvatarImage replacementImage;
         try {
@@ -98,7 +112,18 @@ public class AvatarProperty extends UserProperty implements Action {
                     }
 
                     if (replacementImage.isValid()) {
-                        File fileToSave = new File(user.getUserFolder(), "avatar." + replacementImage.filenameSuffix);
+                        if (user == null) {
+                            throw new Failure("Unable to save avatar without an associated user.");
+                        }
+                        File userFolder = user.getUserFolder();
+                        if (userFolder == null) {
+                            user.save();
+                            userFolder = user.getUserFolder();
+                        }
+                        if (userFolder == null) {
+                            throw new IOException("Unable to create user folder for '" + user.getId() + "'");
+                        }
+                        File fileToSave = new File(userFolder, "avatar." + replacementImage.filenameSuffix);
                         try (FileOutputStream fos = new FileOutputStream(fileToSave)) {
                             fos.write(bytes);
                         }
@@ -108,10 +133,13 @@ public class AvatarProperty extends UserProperty implements Action {
                     }
                 }
             } else {
-                if (!req.getParameter("existingAvatar").equals("present")) {
-                    if (avatarImage != null && avatarImage.filenameSuffix != null) {
-                        File fileToDelete = new File(user.getUserFolder(), "avatar." + avatarImage.filenameSuffix);
-                        Files.deleteIfExists(fileToDelete.toPath());
+                if (!"present".equals(req.getParameter("existingAvatar"))) {
+                    if (avatarImage != null && avatarImage.filenameSuffix != null && user != null) {
+                        File userFolder = user.getUserFolder();
+                        if (userFolder != null) {
+                            File fileToDelete = new File(userFolder, "avatar." + avatarImage.filenameSuffix);
+                            Files.deleteIfExists(fileToDelete.toPath());
+                        }
                     }
                     avatarImage = null;
                 }
@@ -147,6 +175,25 @@ public class AvatarProperty extends UserProperty implements Action {
         @Override
         public UserProperty newInstance(User user) {
             return new AvatarProperty();
+        }
+
+        @Override
+        public UserProperty newInstance(StaplerRequest2 req, @NonNull JSONObject formData) throws FormException {
+            AvatarProperty property = new AvatarProperty();
+            if (req == null) {
+                return property;
+            }
+            User targetUser = req.findAncestorObject(User.class);
+            if (targetUser == null) {
+                UserPropertyCategoryAction categoryAction = req.findAncestorObject(UserPropertyCategoryAction.class);
+                if (categoryAction != null) {
+                    targetUser = categoryAction.getTargetUser();
+                }
+            }
+            if (targetUser != null) {
+                property.setUser(targetUser);
+            }
+            return property.reconfigure(req, formData);
         }
     }
 
