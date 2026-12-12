@@ -60,16 +60,19 @@ public class AvatarProperty extends UserProperty implements Action {
      * Used to serve images as part of {@link AvatarResolver}.
      */
     public void doImage(StaplerRequest2 req, StaplerResponse2 rsp) {
+        if (user == null) {
+            LOGGER.log(Level.WARNING, "No user associated with avatar property");
+            return;
+        }
+
         if (avatarImage == null) {
             LOGGER.log(Level.WARNING, "No image set for user '" + user.getId() + "'");
             return;
         }
 
-        File userFolder = user != null ? user.getUserFolder() : null;
+        File userFolder = user.getUserFolder();
         if (userFolder == null) {
-            LOGGER.log(
-                    Level.WARNING,
-                    "Avatar folder for user '" + (user != null ? user.getId() : "<unknown>") + "' does not exist");
+            LOGGER.log(Level.WARNING, "Avatar folder for user '" + user.getId() + "' does not exist");
             return;
         }
         File file = new File(userFolder, "avatar." + avatarImage.filenameSuffix);

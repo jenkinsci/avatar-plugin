@@ -3,6 +3,7 @@ package net.hurstfrost.jenkins.avatar.user;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -188,13 +189,8 @@ class AvatarPropertyTest {
         };
 
         UserProperty created = descriptor.newInstance(request, new JSONObject());
-        AvatarProperty avatarProperty = assertInstanceOf(created, AvatarProperty.class);
+        AvatarProperty avatarProperty = assertInstanceOf(AvatarProperty.class, created);
         assertTrue(avatarProperty.isHasAvatar());
         assertTrue(new File(user.getUserFolder(), AVATAR_FILE_NAME).exists());
-    }
-
-    private static <T> T assertInstanceOf(Object value, Class<T> type) {
-        assertTrue(type.isInstance(value));
-        return type.cast(value);
     }
 }
