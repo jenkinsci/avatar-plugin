@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import hudson.model.Failure;
 import hudson.model.User;
+import hudson.model.UserProperty;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,8 +20,10 @@ import java.nio.file.Path;
 import java.util.Collections;
 import net.hurstfrost.jenkins.avatar.user.util.MockRequest;
 import net.hurstfrost.jenkins.avatar.user.util.MockResponse;
+import net.sf.json.JSONObject;
 import org.apache.commons.fileupload2.core.FileItem;
 import org.junit.jupiter.api.Test;
+import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 import org.kohsuke.stapler.StaplerRequest2;
@@ -165,5 +168,33 @@ class AvatarPropertyTest {
             }
         };
         assertThrows(RuntimeException.class, () -> avatarProperty.reconfigure(request6, null));
+    }
+
+    @Issue("https://github.com/jenkinsci/avatar-plugin/issues/18")
+    @Test
+    void newInstanceFromRequestProcessesAvatarUpload(JenkinsRule r) throws Exception {
+        User user = User.get(TEST_USER_NAME, true, Collections.emptyMap());
+        AvatarProperty.DescriptorImpl descriptor = r.jenkins.getDescriptorByType(AvatarProperty.DescriptorImpl.class);
+
+        byte[] buffer = Files.readAllBytes(TEST_AVATAR_PATH);
+        MockRequest request = new MockRequest(buffer, AVATAR_CONTENT_TYPE) {
+            @Override
+            public <T> T findAncestorObject(Class<T> type) {
+                if (User.class.equals(type)) {
+                    return type.cast(user);
+                }
+                return super.findAncestorObject(type);
+            }
+        };
+
+        UserProperty created = descriptor.newInstance(request, new JSONObject());
+        AvatarProperty avatarProperty = assertInstanceOf(created, AvatarProperty.class);
+        assertTrue(avatarProperty.isHasAvatar());
+        assertTrue(new File(user.getUserFolder(), AVATAR_FILE_NAME).exists());
+    }
+
+    private static <T> T assertInstanceOf(Object value, Class<T> type) {
+        assertTrue(type.isInstance(value));
+        return type.cast(value);
     }
 }
